@@ -1,9 +1,11 @@
-import { useRef, useState, type ChangeEvent, type DragEvent, type ReactNode } from 'react'
+import { useState, type DragEvent, type ReactNode } from 'react'
 import type { ByteResult, CryptResult } from '../types/crypt'
 import { Field } from '../shared'
 import { runCodec, showError, showData } from './codec'
 
 const MAX_IMAGE_BYTES = 20 * 1024 * 1024
+
+const IMAGE_EXTS = ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'avif', 'ico']
 
 const IMAGE_EXT: Record<string, string> = {
   'image/png': 'png',
@@ -46,7 +48,7 @@ function formatBytes(n: number): string {
   return `${(n / 1024 / 1024).toFixed(2)} MB`
 }
 
-function readImageFile(file: File): Promise<ImageInfo> {
+function readDroppedImage(file: File): Promise<ImageInfo> {
   return new Promise((resolve, reject) => {
     const reader = new FileReader()
     reader.onerror = () => reject(new Error('图片读取失败'))
@@ -83,7 +85,6 @@ export default function ByteCodecPanel({
   outputHelp,
   actionLabel
 }: ByteCodecPanelProps) {
-  const fileRef = useRef<HTMLInputElement>(null)
   const [mode, setMode] = useState<'text' | 'image'>('text')
   const [input, setInput] = useState('')
   const [output, setOutput] = useState('')
@@ -105,9 +106,41 @@ export default function ByteCodecPanel({
     clearResult()
   }
 
-  const pickFile = () => fileRef.current?.click()
+  const pickFile = () => {
+    setError('')
+    let paths: string[] | undefined
+    try {
+      paths = window.ztools?.showOpenDialog?.({
+        title: '选择图片',
+        filters: [{ name: '图片', extensions: IMAGE_EXTS }],
+        properties: ['openFile']
+      })
+    } catch {
+      setError('无法打开文件选择框')
+      return
+    }
+    if (!paths?.length) return
 
-  const acceptFile = async (file: File | null | undefined) => {
+    const r = window.services?.file?.readImage(paths[0], MAX_IMAGE_BYTES)
+    if (!r) {
+      setError('图片读取失败')
+      return
+    }
+    if (!r.ok) {
+      setError(r.error)
+      return
+    }
+    setImage({
+      name: r.data.name,
+      size: r.data.size,
+      type: r.data.mime,
+      base64: r.data.base64,
+      dataUrl: `data:${r.data.mime};base64,${r.data.base64}`
+    })
+    clearResult()
+  }
+
+  const acceptDroppedFile = async (file: File | null | undefined) => {
     if (!file) return
     setError('')
     const looksLikeImage = file.type
@@ -123,7 +156,7 @@ export default function ByteCodecPanel({
     }
     setReading(true)
     try {
-      const info = await readImageFile(file)
+      const info = await readDroppedImage(file)
       setImage(info)
       clearResult()
     } catch (e) {
@@ -131,12 +164,6 @@ export default function ByteCodecPanel({
     } finally {
       setReading(false)
     }
-  }
-
-  const onFileChange = (e: ChangeEvent<HTMLInputElement>) => {
-    const file = e.currentTarget.files?.[0]
-    e.currentTarget.value = ''
-    void acceptFile(file)
   }
 
   const onDragOver = (e: DragEvent<HTMLDivElement>) => {
@@ -151,7 +178,7 @@ export default function ByteCodecPanel({
   const onDrop = (e: DragEvent<HTMLDivElement>) => {
     e.preventDefault()
     setDragging(false)
-    void acceptFile(e.dataTransfer.files?.[0])
+    void acceptDroppedFile(e.dataTransfer.files?.[0])
   }
 
   const run = () => {
@@ -377,14 +404,6 @@ export default function ByteCodecPanel({
           />
         )}
       </div>
-
-      <input
-        ref={fileRef}
-        type="file"
-        accept="image/*"
-        className="ct-file-input"
-        onChange={onFileChange}
-      />
 
       {error ? <div className="ct-field-error">{error}</div> : null}
     </>

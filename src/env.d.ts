@@ -169,6 +169,14 @@ declare global {
           analyze: (a: { password: string }) => CryptResult<{ score: number; label: string; length: number; hasLower: boolean; hasUpper: boolean; hasDigit: boolean; hasSymbol: boolean }>
         }
       }
+      file: {
+        readImage: (filePath: string, maxBytes?: number) => CryptResult<{
+          name: string
+          size: number
+          mime: string
+          base64: string
+        }>
+      }
     }
   }
 }

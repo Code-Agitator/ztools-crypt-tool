@@ -939,10 +939,6 @@
 
 /* ---------- image input / preview ---------- */
 
-.ct-file-input {
-  display: none;
-}
-
 .ct-image-field {
   display: flex;
   flex-direction: column;
